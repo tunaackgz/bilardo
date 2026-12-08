@@ -31,18 +31,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <canvas id="c"></canvas>
 
 <style>
-#players{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch;z-index:5}
-.pl{min-width:230px;padding:8px 12px;display:grid;gap:4px;transition:border-color .2s, box-shadow .2s}
+#players{position:fixed;top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:stretch;z-index:5}
+.pl{width:224px;padding:7px 11px;display:grid;gap:3px;transition:border-color .2s, box-shadow .2s}
 .pl.active{border-color:var(--brass);box-shadow:0 0 0 1px var(--brass),0 6px 30px rgba(201,162,74,.18)}
 .pl .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.pl .nm{font:600 19px "Barlow Condensed",sans-serif}
+.pl .nm{font:600 17px "Barlow Condensed",sans-serif}
 .pl .gr{font-size:13px;color:var(--dim)}
 .pl .bl{display:flex;gap:3px;min-height:18px}
 .mini{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font:700 9px Barlow,sans-serif;color:#111;position:relative;overflow:hidden;box-shadow:inset -2px -2px 3px rgba(0,0,0,.35)}
 .mini.off{opacity:.18}
 .mini i{background:#f4f1e8;border-radius:50%;width:10px;height:10px;display:grid;place-items:center;font-style:normal;z-index:1}
 .mini.st::before{content:"";position:absolute;inset:0;background:linear-gradient(#f4f1e8 22%,transparent 22% 78%,#f4f1e8 78%)}
-#vs{align-self:center;font:600 14px "Barlow Condensed";color:var(--dim)}
+#vs{display:none}
 </style>
 <div id="players" class="hidden">
   <div class="pl panel" id="p0"><div class="top"><span class="nm"></span><span class="gr"></span></div><div class="bl"></div></div>
@@ -51,9 +51,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </div>
 
 <style>
-#toast{position:fixed;top:92px;left:50%;transform:translateX(-50%);padding:9px 16px;max-width:min(640px,92vw);text-align:center;z-index:6;transition:opacity .35s;font-size:15px}
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:9px 16px;max-width:min(640px,92vw);text-align:center;z-index:6;transition:opacity .35s;font-size:15px}
 #toast.foul{border-color:var(--red)}
-#think{position:fixed;top:140px;left:50%;transform:translateX(-50%);padding:6px 12px;font-size:13px;color:var(--dim);z-index:6}
+#think{position:fixed;top:60px;left:50%;transform:translateX(-50%);padding:6px 12px;font-size:13px;color:var(--dim);z-index:6}
 </style>
 <div id="toast" class="panel hidden"></div>
 <div id="think" class="panel hidden">Bot düşünüyor…</div>

@@ -80,6 +80,8 @@ const shotUI = { phi: 0, power: 0, a: 0, b: 0, theta: 0 };
 let manualCall = false;
 let eff = { theta: 0, a: 0, b: 0, forced: false }, effKey = '';
 // isteka kısıtı: bant/kasa ve toplara çarpmadan vurulabilecek açı ve vuruş noktası
+// küçük otomatik yükseltme (dipçiğin kasayı aşması için 1-3°) normaldir; yalnız belirgin olanı bildir
+const bigForce = e => e.forced && (e.theta - shotUI.theta * D2R > 5 * D2R || Math.hypot(e.a - shotUI.a, e.b - shotUI.b) > 0.02);
 function getEff() {
   if (!game) return eff;
   const c = cueBall();
@@ -153,7 +155,7 @@ function updateShotInfo() {
   const effDeg = Math.round(e.theta / D2R);
   $('elevIn').value = shotUI.theta;
   $('elevV').innerHTML = effDeg > shotUI.theta ? `${shotUI.theta}°<br><b>→ ${effDeg}°</b>` : shotUI.theta + '°';
-  $('sblock').classList.toggle('hidden', !e.forced || state !== 'aim');
+  $('sblock').classList.toggle('hidden', !bigForce(e) || state !== 'aim');
   const vert = e.b > 0.02 ? `Üst ${e.b.toFixed(2)}R` : e.b < -0.02 ? `Alt ${(-e.b).toFixed(2)}R` : 'Orta';
   const side = e.a > 0.02 ? `Sağ ${e.a.toFixed(2)}R` : e.a < -0.02 ? `Sol ${(-e.a).toFixed(2)}R` : 'Yan yok';
   let ang = (-shotUI.phi / D2R) % 360; if (ang < 0) ang += 360;
@@ -162,7 +164,7 @@ function updateShotInfo() {
 
 function setHint() {
   const h = $('hint');
-  $('sblock').classList.toggle('hidden', !(game && state === 'aim' && getEff().forced));
+  $('sblock').classList.toggle('hidden', !(game && state === 'aim' && bigForce(getEff())));
   let s = '';
   if (state === 'place') s = `<b>Elde top</b> — beyazı yerleştirmek için masaya tıkla${game.kitchen ? ' (kırış çizgisinin gerisine)' : ''}`;
   else if (state === 'aim') s = `Sürükle: nişan · <kbd>←</kbd><kbd>→</kbd> ince · Güç çubuğunu aşağı çek ve bırak · <kbd>V</kbd> görünüm`;
@@ -171,7 +173,8 @@ function setHint() {
 }
 
 function showHUD(on) {
-  for (const id of ['players', 'topbtns', 'power', 'spinbox']) $(id).classList.toggle('hidden', !on);
+  for (const id of ['players', 'topbtns', 'power']) $(id).classList.toggle('hidden', !on);
+  if (!on) $('spinbox').classList.add('hidden');
   if (!on) { $('hint').classList.add('hidden'); $('callbox').classList.add('hidden'); $('bReplace').classList.add('hidden'); }
 }
 
@@ -263,7 +266,6 @@ function beginStroke(shot) {
 function beginRoll(res) {
   res.shotParams = stroke ? stroke.shot : getEff();
   roll = { res, t: 0, ev: 0, end: res.duration + 0.25, potted: new Set(res.pocketed.map(p => p.id)) };
-  for (const p of res.pocketed) roll.end = Math.max(roll.end, p.t + 0.6);
   state = 'roll';
   cam.watchYaw = shotUI.phi;
   setHint();
@@ -352,7 +354,7 @@ function syncBallsToState() {
     if (b.on) setBallMesh(i, b.x, b.y, P.R, b.q);
   }
 }
-const _q = new THREE.Quaternion();
+const _q = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 function setBallMesh(i, x, y, h, q) {
   const m = BM[i];
   m.mesh.position.set(x, h, -y);
@@ -363,37 +365,28 @@ function setBallMesh(i, x, y, h, q) {
 }
 
 function renderRoll() {
-  const res = roll.res, fr = res.frames, fps = res.fps;
+  const res = roll.res, fr = res.frames, fps = res.fps, ST = P.FRAME_STRIDE;
   const fi = roll.t * fps, i0 = Math.min(fr.length - 1, Math.floor(fi)), i1 = Math.min(fr.length - 1, i0 + 1), k = fi - Math.floor(fi);
   const A = fr[i0], B = fr[i1];
   for (let i = 0; i < 16; i++) {
-    const o = i * 7, fb = res.balls[i], m = BM[i];
-    if (A[o + 6] > 0.5) {
-      m.mesh.visible = true;
-      const x = A[o] + (B[o] - A[o]) * k, y = A[o + 1] + (B[o + 1] - A[o + 1]) * k;
-      _q.set(A[o + 2], A[o + 3], A[o + 4], A[o + 5]);
-      const qb = new THREE.Quaternion(B[o + 2], B[o + 3], B[o + 4], B[o + 5]);
-      _q.slerp(qb, k);
-      m.mesh.position.set(x, P.R, -y); m.mesh.quaternion.copy(_q);
-      m.shadow.position.set(x, 0.0007, -y); m.shadow.material.opacity = 1; m.shadow.visible = true;
-    } else if (roll.potted.has(i)) {
-      // cebe düşüş animasyonu
-      const p = table.pockets[fb.pocket];
-      const s = (roll.t - fb.pocketT) / 0.4;
-      if (s > 1.2 || s < 0) { m.mesh.visible = m.shadow.visible = false; continue; }
-      const u = clamp(s * 1.6, 0, 1);
-      const x = fb.px + (p.hx - fb.px) * u, y = fb.py + (p.hy - fb.py) * u;
-      const h = P.R - 0.16 * s * s;
-      m.mesh.visible = true;
-      m.mesh.position.set(x, h, -y);
-      m.shadow.visible = false;
-    } else { m.mesh.visible = m.shadow.visible = false; }
+    const o = i * ST, m = BM[i], st = A[o + 7];
+    if (st < 0.5) { m.mesh.visible = m.shadow.visible = false; continue; }
+    const x = A[o] + (B[o] - A[o]) * k, y = A[o + 1] + (B[o + 1] - A[o + 1]) * k, z = A[o + 2] + (B[o + 2] - A[o + 2]) * k;
+    _q.set(A[o + 3], A[o + 4], A[o + 5], A[o + 6]);
+    _q.slerp(_qb.set(B[o + 3], B[o + 4], B[o + 5], B[o + 6]), k);
+    m.mesh.visible = true;
+    m.mesh.position.set(x, z, -y); m.mesh.quaternion.copy(_q);
+    // gölge: top masadayken tam, deliğe düşerken kaybolur
+    const s = clamp((z - (P.R - 0.03)) / 0.03, 0, 1);
+    m.shadow.position.set(x, 0.0007, -y); m.shadow.material.opacity = s; m.shadow.visible = s > 0.02;
   }
   // olay sesleri
   const ev = res.events;
   while (roll.ev < ev.length && ev[roll.ev].t <= roll.t) {
     const e = ev[roll.ev++];
-    if (e.type !== 'cue') sfx(e.type, e.v);
+    if (e.type === 'drop') sfx('pocket', e.v);
+    else if (e.type === 'liner') sfx('cushion', e.v * 0.6);
+    else if (e.type === 'ball' || e.type === 'cushion') sfx(e.type, e.v);
   }
 }
 
@@ -730,6 +723,9 @@ function frame(now) {
     if (state === 'aim' || state === 'bot' || state === 'place') updateAids(); else if (state !== 'stroke') setAidsVisible(false);
     if (state === 'bot' || state === 'place') AA.grp.visible = false;
     cameraTargets(dt);
+    // vuruş paneli yalnız sıra bende ve nişan alırken
+    const showSpin = state === 'aim' && isHumanTurn();
+    if (showSpin === $('spinbox').classList.contains('hidden')) $('spinbox').classList.toggle('hidden', !showSpin);
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

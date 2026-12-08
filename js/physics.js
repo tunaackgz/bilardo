@@ -398,11 +398,13 @@ export function simulate(ballsIn, table, shot, opts = {}) {
   const { segments, points, pockets } = table;
   let t = 0, nextFrame = 0;
   const pushFrame = () => {
-    const f = new Float32Array(n * 7);
+    // kare: x, y, z(merkez yüksekliği), q(4), durum (1 masada, 2 cebe düşüyor, 0 gizli)
+    const f = new Float32Array(n * FRAME_STRIDE);
     for (let i = 0; i < n; i++) {
-      const b = balls[i], o = i * 7;
-      f[o] = b.x; f[o + 1] = b.y; f[o + 2] = b.q[0]; f[o + 3] = b.q[1]; f[o + 4] = b.q[2]; f[o + 5] = b.q[3];
-      f[o + 6] = b.on ? 1 : 0;
+      const b = balls[i], o = i * FRAME_STRIDE;
+      f[o] = b.x; f[o + 1] = b.y; f[o + 2] = b.on ? R : (b.z ?? R);
+      f[o + 3] = b.q[0]; f[o + 4] = b.q[1]; f[o + 5] = b.q[2]; f[o + 6] = b.q[3];
+      f[o + 7] = b.on ? 1 : b.fall ? 2 : 0;
     }
     res.frames.push(f);
   };
@@ -411,8 +413,9 @@ export function simulate(ballsIn, table, shot, opts = {}) {
   while (t < maxTime) {
     if (record && t >= nextFrame - 1e-9) { pushFrame(); nextFrame += 1 / PARAMS.fps; }
     let any = false;
-    for (let i = 0; i < n; i++) { const b = balls[i]; moving[i] = b.on && isMoving(b); if (moving[i]) any = true; }
+    for (let i = 0; i < n; i++) { const b = balls[i]; moving[i] = b.on && isMoving(b); if (moving[i] || b.fall) any = true; }
     if (!any) break;
+    for (let i = 0; i < n; i++) if (balls[i].fall) stepFall(balls[i], dt, t, res);
 
     // --- olay tabanlı ilerleme ---
     let remaining = dt, iter = 0;
@@ -487,27 +490,87 @@ export function simulate(ballsIn, table, shot, opts = {}) {
       applyFriction(b, dt);
       // merkez deliğin üstüne geldiğinde destek kalmaz -> düşer
       for (const p of pockets) {
-        if ((b.x - p.hx) ** 2 + (b.y - p.hy) ** 2 < p.hr * p.hr) { potBall(b, p, t + dt, res); break; }
+        if ((b.x - p.hx) ** 2 + (b.y - p.hy) ** 2 < p.hr * p.hr) { potBall(b, p, t + dt, res, record); break; }
       }
       if (b.on && (Math.abs(b.x) > HL + 0.03 || Math.abs(b.y) > HW + 0.03)) {
         let best = pockets[0], bd = 1e9;
         for (const p of pockets) { const d = (b.x - p.hx) ** 2 + (b.y - p.hy) ** 2; if (d < bd) { bd = d; best = p; } }
-        potBall(b, best, t + dt, res);
+        potBall(b, best, t + dt, res, record);
       }
     }
     t += dt;
   }
-  for (const b of balls) { b.wz = 0; if (!b.on) { b.vx = b.vy = b.wx = b.wy = 0; } }
+  for (const b of balls) { b.wz = 0; if (!b.on) { b.vx = b.vy = b.wx = b.wy = 0; b.fall = null; } }
   if (record) pushFrame();
   res.duration = t;
   return res;
 }
 
-function potBall(b, p, t, res) {
+export const FRAME_STRIDE = 8;
+const POCKET_DEPTH = 0.16;   // cep içi derinliği (görsel astar ile aynı)
+
+// Cebe düşen topun hareketi. Delik ağzı (z=0'da yarıçapı hr olan çember) topu taşıyan
+// bir kenar gibi davranır: yavaş top kenar üzerinde devrilerek yavaşça düşer, hızlı top
+// deliğin üstünden geçip karşı duvara çarpar ve aşağı iner.
+function stepFall(b, dt, t, res) {
+  const F = b.fall, p = F.p;
+  F.vz -= G * dt;
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += F.vz * dt;
+  // 1) cep duvarı (silindir)
+  const hx2 = b.x - p.hx, hy2 = b.y - p.hy, r2 = Math.hypot(hx2, hy2);
+  // masa seviyesinin üstünde de cebin arkası (kasa/cep yüzü) duvardır; yalnız ağız tarafı açık
+  const open = r2 > 1e-6 && -(hx2 * p.ux + hy2 * p.uy) / r2 > 0.45;
+  // arka duvara bir kez çarpan top artık ağız tarafından da dışarı çıkamaz (cep torbası yutar)
+  if ((b.z <= -R * 0.5 || (!open && b.z < 0.12) || (F.hitWall && b.z < R)) && r2 > p.hr - R) {
+    const nx = hx2 / r2, ny = hy2 / r2;
+    b.x = p.hx + nx * (p.hr - R); b.y = p.hy + ny * (p.hr - R);
+    const vn = b.vx * nx + b.vy * ny;
+    if (vn > 0) {
+      b.vx -= 1.2 * vn * nx; b.vy -= 1.2 * vn * ny; F.hitWall = true;
+      if (vn > 0.3) res.events.push({ t, type: 'liner', v: vn, i: b.id });
+    }
+  }
+  // 2) ağız kenarı (halka) teması
+  if (b.z > -R) {
+    const hx = b.x - p.hx, hy = b.y - p.hy, rh = Math.hypot(hx, hy) || 1e-9, ux = hx / rh, uy = hy / rh;
+    const dx = b.x - (p.hx + ux * p.hr), dy = b.y - (p.hy + uy * p.hr), dz = b.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < R && d > 1e-9) {
+      const nx = dx / d, ny = dy / d, nz = dz / d;
+      b.x += nx * (R - d); b.y += ny * (R - d); b.z += nz * (R - d);
+      const vn = b.vx * nx + b.vy * ny + F.vz * nz;
+      if (vn < 0) {
+        const k = (1 + (vn < -0.4 ? 0.35 : 0)) * vn;
+        b.vx -= k * nx; b.vy -= k * ny; F.vz = Math.min(0.4, F.vz - k * nz);
+        if (vn < -0.4) res.events.push({ t, type: 'liner', v: -vn, i: b.id });
+      }
+    }
+  }
+  // 3) taban
+  const zb = -POCKET_DEPTH + R;
+  if (b.z < zb) {
+    b.z = zb;
+    if (F.vz < 0) {
+      if (!F.hitBottom && F.vz < -0.3) res.events.push({ t, type: 'drop', v: -F.vz, i: b.id });
+      F.hitBottom = true;
+      F.vz = -F.vz * 0.3; if (F.vz < 0.05) F.vz = 0;
+    }
+    const k = Math.max(0, 1 - 4 * dt); b.vx *= k; b.vy *= k;
+  }
+  // dönüş: yuvarlanma yönünde açısal hız (görsel)
+  b.wx = -b.vy / R; b.wy = b.vx / R;
+  integrateQuat(b, dt);
+  const rest = F.hitBottom && b.z <= zb + 1e-4 && Math.hypot(b.vx, b.vy) < 0.04 && F.vz === 0;
+  if (rest || t - F.t0 > 2.5) { b.fall = null; b.vx = b.vy = b.wx = b.wy = b.wz = 0; }
+}
+
+function potBall(b, p, t, res, record) {
   const sp = Math.hypot(b.vx, b.vy);
   b.on = false; b.pocket = p.id; b.pocketT = t;
-  b.px = b.x; b.py = b.y; // düşme başlangıcı
-  b.vx = b.vy = b.wx = b.wy = b.wz = 0;
+  if (record) {
+    // cep içinde 3B düşüş: mevcut hız korunur, yerçekimi + delik kenarı + cep duvarı + taban
+    b.fall = { p, t0: t, vz: 0, hitBottom: false }; b.z = R;
+  } else b.vx = b.vy = b.wx = b.wy = b.wz = 0;
   res.pocketed.push({ id: b.id, pocket: p.id, t });
   res.events.push({ t, type: 'pocket', v: sp, i: b.id, pocket: p.id });
   if (b.id === 0) res.cueScratch = true;

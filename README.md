@@ -28,7 +28,7 @@ Tarayıcıda çalışan, gerçekçi fizik simülasyonlu 3B 8-top bilardo oyunu. 
 - **Isteka vuruşu:** vuruş noktası (a, b) ve isteka yüksekliği θ ile itki/spin hesabı; yan spinde *squirt* sapması, yüksek istekada *masse/swerve* eğrisi.
 - **Çarpışma tespiti:** her 1 ms adımda sürekli (olay tabanlı) — tünelleme yok; kırışta 16 top dahil ~50 ms'de tüm vuruş hesaplanır, sonra 120 fps kaydedilip oynatılır.
 - **Isteka geometrisi:** isteka bant burnu (37.5 mm'den 46 mm'ye eğimli), kasa ve diğer topların üstünden geçecek şekilde gerektiğinde kendiliğinden yükselir. Vuruş noktası, isteka yüksekliğine göre değişen geçerli bölgeyle (miscue sınırı) kırpılır; banda yaslı topta alt taraf erişilemez, yalnız üst taraf vurulabilir. Bot da aynı kısıtla oynar.
-- **Cepler:** top, merkezi kayrak deliğinin (çuhadaki görsel delikle aynı daire) üstüne geçtiği anda düşer.
+- **Cepler:** top, merkezi kayrak deliğinin (çuhadaki görsel delikle aynı daire) üstüne geçtiği anda düşer. Düşüş 3B olarak simüle edilir: delik ağzı topu taşıyan bir kenar gibi davranır (yavaş top kenardan devrilerek yavaşça düşer), hızlı top cebin arka duvarına çarpıp iner; duvar ve taban çarpmaları ses olarak duyulur.
 - **Masa:** 9 ft (2.54 × 1.27 m), köşe cep ağzı 118 mm, orta cep 134 mm, cep çeneleri açılı segmentler (çene sekmesi gerçek).
 
 ## Kurallar (`js/rules.js`, WPA tabanlı)
