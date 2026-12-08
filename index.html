@@ -87,19 +87,22 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #spinbox{position:fixed;left:14px;bottom:14px;padding:12px;display:flex;gap:14px;align-items:stretch;z-index:5;user-select:none}
 #spin{width:124px;height:124px;border-radius:50%;position:relative;cursor:crosshair;touch-action:none;
  background:radial-gradient(circle at 38% 32%,#fff 0,#f3efe4 35%,#cfc8b8 75%,#9c9586 100%);box-shadow:0 4px 16px rgba(0,0,0,.5)}
-#spin::before{content:"";position:absolute;inset:25%;border-radius:50%;border:1px dashed rgba(0,0,0,.35)}
+#sreg{position:absolute;border-radius:50%;border:1px dashed rgba(0,0,0,.45);background:rgba(47,95,180,.08);pointer-events:none;transition:all .15s}
+#sreq{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px dashed #b33;pointer-events:none}
+#sblock{font-size:12px;color:#f0b37a;max-width:170px;line-height:1.3}
 #spin::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid rgba(0,0,0,.12)}
 #sdot{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#2f5fb4;border:2px solid #fff;left:50%;top:50%;box-shadow:0 1px 4px rgba(0,0,0,.6)}
 #elev{display:flex;flex-direction:column;align-items:center;gap:6px;width:46px}
 #elev input{writing-mode:vertical-lr;direction:rtl;height:92px;width:22px;accent-color:var(--brass)}
 #elev span{font-size:12px;color:var(--dim);text-align:center}
 #sinfo{font-size:12.5px;color:var(--dim);display:grid;gap:2px;align-content:center;min-width:120px}
+#elevV b{color:#f0b37a}
 #sinfo b{color:var(--ink);font-weight:600}
 </style>
 <div id="spinbox" class="panel hidden">
-  <div id="spin" title="Vuruş noktası (WASD, R sıfırla)"><div id="sdot"></div></div>
+  <div id="spin" title="Vuruş noktası (WASD, R sıfırla)"><div id="sreg"></div><div id="sreq" class="hidden"></div><div id="sdot"></div></div>
   <div id="elev"><span>Isteka</span><input id="elevIn" type="range" min="0" max="70" step="1" value="0" aria-label="Isteka yüksekliği"><span id="elevV">0°</span></div>
-  <div id="sinfo"></div>
+  <div style="display:grid;gap:6px;align-content:center"><div id="sinfo"></div><div id="sblock" class="hidden">Isteka banda ya da topa çarpıyor: otomatik yükseltildi, vuruş noktası erişilebilen bölgeye kaydırıldı.</div></div>
 </div>
 
 <style>
@@ -153,6 +156,8 @@ input[type=text]:focus{outline:2px solid var(--brass);outline-offset:1px}
       </div></div>
     <div class="row"><label>Nişan yardımı</label>
       <div class="seg" id="aidSeg"><button data-v="full" class="on">Tam</button><button data-v="short">Kısa</button><button data-v="off">Kapalı</button></div></div>
+    <div class="row"><label>Çuha rengi</label>
+      <div class="seg" id="clothSeg"><button data-v="blue" class="on">Mavi</button><button data-v="green">Yeşil</button><button data-v="gray">Gri</button><button data-v="red">Bordo</button></div></div>
     <div class="actions"><button id="bStart" class="primary">Oyuna başla</button><button id="bResume" class="hidden">Devam et</button></div>
     <details><summary style="cursor:pointer;color:var(--dim)">Kontroller</summary>
       <div class="keys" style="margin-top:10px">
@@ -160,7 +165,7 @@ input[type=text]:focus{outline:2px solid var(--brass);outline-offset:1px}
         <kbd>← →</kbd><span>İnce nişan (Shift ile çok ince)</span>
         <kbd>Güç çubuğu</kbd><span>Aşağı çek, bırakınca vurur · ya da <kbd>↑ ↓</kbd> ile ayarla, <kbd>Boşluk</kbd> ile vur</span>
         <kbd>W A S D</kbd><span>Vuruş noktası (spin) · <kbd>R</kbd> ortala</span>
-        <kbd>Q E</kbd><span>Isteka yüksekliği (masse için yükselt)</span>
+        <kbd>Q E</kbd><span>Isteka yüksekliği (masse için yükselt). Isteka banda ya da topa çarpacaksa kendiliğinden yükselir; banda yaslı topta yalnızca üst taraf vurulabilir</span>
         <kbd>Fare tekerleği</kbd><span>Yakınlaş / uzaklaş</span>
         <kbd>V</kbd><span>Üstten görünüm / isteka arkası</span>
         <kbd>H</kbd><span>Nişan yardımı seviyesi</span>

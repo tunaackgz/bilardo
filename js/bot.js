@@ -2,7 +2,7 @@
 //  Bot: geometrik aday vuruşlar + fizik simülasyonuyla değerlendirme
 // =====================================================================
 import { R, HL, HW, HEAD_X, FOOT_X, PARAMS, G, simulate, ballSpeedFor, pathClear,
-  validPlacement, cloneBalls } from './physics.js';
+  validPlacement, cloneBalls, constrainCue } from './physics.js';
 import { legalTargets, isOnEight, groupOf } from './rules.js';
 
 const D2R = Math.PI / 180;
@@ -123,7 +123,9 @@ export async function planShot(game, table, levelKey, onProgress) {
     balls[0].x = pos[0]; balls[0].y = pos[1];
   }
   const cx = balls[0].x, cy = balls[0].y;
-  const sim = (shot) => simulate(balls, table, shot, { maxTime: 20 });
+  // isteka kısıtı (bant/top üstünden yükseltme) botun her denemesine de uygulanır
+  const fit = shot => { const c = constrainCue(balls, table, shot.phi, shot.a, shot.b, shot.theta || 0); return { ...shot, a: c.a, b: c.b, theta: c.theta }; };
+  const sim = (shot) => simulate(balls, table, fit(shot), { maxTime: 20 });
 
   let cands = candidates(balls, table, targets, cx, cy).slice(0, lvl.cands);
   let best = null, n = 0;
@@ -167,7 +169,7 @@ export async function planShot(game, table, levelKey, onProgress) {
   const shot = { ...best.shot };
   shot.phi += gauss() * lvl.aimSigma;
   shot.V *= 1 + gauss() * lvl.powSigma;
-  out.shot = shot;
+  out.shot = fit(shot);
   if (isOnEight(game, game.turn)) out.calledPocket = best.cand ? best.cand.pocket : nearestPocketFor(balls[8], table);
   return out;
 }

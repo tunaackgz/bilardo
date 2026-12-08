@@ -17,6 +17,11 @@ export const HL = L / 2, HW = W / 2;
 export const CUSHION_W = 0.05;      // bant lastiği genişliği (burun -> ahşap)
 export const CORNER_MOUTH = 0.118;  // köşe cep ağzı
 export const SIDE_MOUTH = 0.134;    // orta cep ağzı
+export const RAIL = 0.11;           // ahşap/kasa genişliği (bant arkasından dışa)
+export const OX = HL + CUSHION_W + RAIL, OZ = HW + CUSHION_W + RAIL; // dış kenar
+export const CUSHION_H = 0.046;     // bant arka üst yüksekliği (kasa ile birleşir)
+export const NOSE_TOP = 0.0375;     // bant burnunun üst kenarı (burundan geriye eğimle yükselir)
+export const RAIL_TOP = 0.046;      // kasa üst yüksekliği
 export const HEAD_X = -L / 4;       // baş çizgisi (kırış bölgesi x < HEAD_X)
 export const FOOT_X = L / 4;        // ayak noktası
 
@@ -86,13 +91,15 @@ export function buildTable() {
   const corner = (id, sx, sy, name) => {
     const ux = sx / Math.SQRT2, uy = sy / Math.SQRT2;
     const mx = sx * (HL - a / 2), my = sy * (HW - a / 2);
-    pockets.push({ id, type: 'corner', name, sx, sy, ux, uy, mx, my, depth: 0.034,
-      hx: mx + ux * 0.062, hy: my + uy * 0.062, hr: 0.062,
-      ax: mx + ux * 0.012, ay: my + uy * 0.012 });
+    const shelf = 0.02, hr = 0.062;   // raf: ağız çizgisinden deliğin kenarına
+    pockets.push({ id, type: 'corner', name, sx, sy, ux, uy, mx, my,
+      hx: mx + ux * (shelf + hr), hy: my + uy * (shelf + hr), hr,
+      ax: mx + ux * 0.02, ay: my + uy * 0.02 });
   };
   const side = (id, sy, name) => {
-    pockets.push({ id, type: 'side', name, sx: 0, sy, ux: 0, uy: sy, mx: 0, my: sy * HW, depth: 0.03,
-      hx: 0, hy: sy * (HW + 0.062), hr: 0.062, ax: 0, ay: sy * (HW + 0.012) });
+    const shelf = 0.012, hr = 0.062;
+    pockets.push({ id, type: 'side', name, sx: 0, sy, ux: 0, uy: sy, mx: 0, my: sy * HW,
+      hx: 0, hy: sy * (HW + shelf + hr), hr, ax: 0, ay: sy * (HW + 0.02) });
   };
   corner(0, -1, 1, 'Sol üst köşe');
   side(1, 1, 'Üst orta');
@@ -101,7 +108,11 @@ export function buildTable() {
   side(4, -1, 'Alt orta');
   corner(5, -1, -1, 'Sol alt köşe');
 
-  return { cushions, segments, points, pockets };
+  // kasadaki cep oyukları (görsel + isteka çarpışması için)
+  const notches = pockets.map(p => p.type === 'corner'
+    ? { x: p.hx, y: p.hy, rx: 0.075, ry: 0.075 }
+    : { x: 0, y: p.sy * (HW + 0.035), rx: 0.068, ry: 0.105 });
+  return { cushions, segments, points, pockets, notches };
 }
 
 // ---------------------------------------------------------------------
@@ -174,11 +185,9 @@ export function respotBall(balls, id) {
 // ---------------------------------------------------------------------
 export function strikeVelocities(shot) {
   const m = BALL_M, Mc = PARAMS.cueMass;
-  let a = shot.a || 0, b = shot.b || 0;
-  const r = Math.hypot(a, b);
-  if (r > PARAMS.maxOffset) { a *= PARAMS.maxOffset / r; b *= PARAMS.maxOffset / r; }
-  a *= R; b *= R;
   const th = shot.theta || 0;
+  let [a, b] = clampTip(shot.a || 0, shot.b || 0, th);
+  a *= R; b *= R;
   const c = Math.sqrt(Math.max(0, R * R - a * a - b * b));
   const ct = Math.cos(th), st = Math.sin(th);
   const temp = a * a + (b * ct) ** 2 + (c * st) ** 2 - 2 * b * c * ct * st;
@@ -476,8 +485,9 @@ export function simulate(ballsIn, table, shot, opts = {}) {
       if (!b.on || !moving[i] && b.wz === 0) continue;
       if (record) integrateQuat(b, dt);
       applyFriction(b, dt);
+      // merkez deliğin üstüne geldiğinde destek kalmaz -> düşer
       for (const p of pockets) {
-        if ((b.x - p.mx) * p.ux + (b.y - p.my) * p.uy > p.depth) { potBall(b, p, t + dt, res); break; }
+        if ((b.x - p.hx) ** 2 + (b.y - p.hy) ** 2 < p.hr * p.hr) { potBall(b, p, t + dt, res); break; }
       }
       if (b.on && (Math.abs(b.x) > HL + 0.03 || Math.abs(b.y) > HW + 0.03)) {
         let best = pockets[0], bd = 1e9;
@@ -541,4 +551,111 @@ export function pathClear(balls, x1, y1, x2, y2, ignore = []) {
     if (perp < 2 * R - 0.0005) return false;
   }
   return true;
+}
+
+// ---------------------------------------------------------------------
+//  Vuruş noktası bölgesi
+//  a, b: temas noktasının topun arkasından yatay bakışla görünen koordinatları
+//  (R cinsinden; a sağ, b yukarı). Miscue sınırı: isteka ekseninin top
+//  merkezine dik uzaklığı <= maxOffset·R. İsteka θ kadar yükseldiğinde bu
+//  bölge, merkezi (0, cosα·sinθ), yarı eksenleri (m, m·cosθ) olan bir elipstir.
+// ---------------------------------------------------------------------
+export function tipRegion(th) {
+  const m = PARAMS.maxOffset, ca = Math.sqrt(1 - m * m);
+  return { cx: 0, cy: ca * Math.sin(th), rx: m, ry: m * Math.cos(th) };
+}
+export function clampTip(a, b, th) {
+  const g = tipRegion(th);
+  const e = (a / g.rx) ** 2 + ((b - g.cy) / g.ry) ** 2;
+  if (e <= 1) return [a, b];
+  const k = 1 / Math.sqrt(e);
+  return [a * k, g.cy + (b - g.cy) * k];
+}
+
+// İsteka kesit yarıçapı (uçtan uzaklık L'ye göre) — scene.js'teki modelle aynı
+function cueRadius(L) {
+  if (L < 0.72) return 0.0064 + (0.0102 - 0.0064) * L / 0.72;
+  if (L < 1.04) return 0.0108 + (0.0124 - 0.0108) * (L - 0.72) / 0.32;
+  return 0.0126 + (0.0146 - 0.0126) * Math.min(1, (L - 1.04) / 0.43);
+}
+
+function inQuad(x, y, q) {
+  let sgn = 0;
+  for (let i = 0; i < 4; i++) {
+    const [x0, y0] = q[i], [x1, y1] = q[(i + 1) % 4];
+    const c = (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0);
+    if (c !== 0) { if (sgn === 0) sgn = Math.sign(c); else if (Math.sign(c) !== sgn) return false; }
+  }
+  return true;
+}
+
+// (x,y) noktasındaki masa engeli yüksekliği (0 = engel yok)
+export function obstacleHeight(table, x, y) {
+  const ax = Math.abs(x), ay = Math.abs(y);
+  if (ax < HL && ay < HW) return 0;
+  if (ax > OX || ay > OZ) return 0;
+  if (ax > HL + CUSHION_W || ay > HW + CUSHION_W) {
+    for (const n of table.notches) if (((x - n.x) / n.rx) ** 2 + ((y - n.y) / n.ry) ** 2 < 1) return 0;
+    return RAIL_TOP;
+  }
+  for (const c of table.cushions) {
+    if (inQuad(x, y, c.quad || (c.quad = [c.A, c.B, c.B2, c.A2]))) {
+      const d = Math.abs((x - c.A[0]) * c.n[0] + (y - c.A[1]) * c.n[1]); // burun çizgisinden uzaklık
+      return NOSE_TOP + (CUSHION_H - NOSE_TOP) * Math.min(1, d / CUSHION_W);
+    }
+  }
+  return 0; // cep ağzı / raf
+}
+
+// Verilen açı ve vuruş noktasında isteka banda, kasaya ya da başka bir topa değiyor mu?
+export function cueClear(balls, table, phi, a, b, th) {
+  const c0 = balls[0];
+  const cp = Math.cos(phi), sp = Math.sin(phi);
+  const bx = -cp, by = -sp, rx = sp, ry = -cp;
+  const c = Math.sqrt(Math.max(0, 1 - a * a - b * b));
+  const px = c0.x + R * (a * rx + c * bx), py = c0.y + R * (a * ry + c * by), pz = R + R * b;
+  const ct = Math.cos(th), st = Math.sin(th);
+  const near = [];
+  for (const o of balls) if (o && o.on && o.id !== 0) near.push(o);
+  for (let L = 0.004; L < 1.3; L += 0.005) {
+    const s = L * ct, h = pz + L * st;
+    const x = px + bx * s, y = py + by * s;
+    if (Math.abs(x) > OX || Math.abs(y) > OZ) break;      // masanın dışına çıktı
+    const r = cueRadius(L);
+    const H = obstacleHeight(table, x, y);
+    if (H > 0 && h - r / ct < H + 0.002) return false;
+    for (const o of near) {
+      const dx = x - o.x, dy = y - o.y;
+      if (dx * dx + dy * dy < (R + 0.02) ** 2 && dx * dx + dy * dy + (h - R) ** 2 < (R + r + 0.001) ** 2) return false;
+    }
+  }
+  return true;
+}
+
+// Kullanıcının istediği açıdan başlayarak isteka hiçbir yere çarpmayana kadar yükselt.
+// Dönüş: { theta, a, b, forced }  (a, b: o açıdaki geçerli bölgeye kırpılmış vuruş noktası)
+export const THETA_MAX = 70 * Math.PI / 180;
+export function constrainCue(balls, table, phi, a, b, thUser = 0) {
+  // Maliyet: isteka yükselişi (derece) + vuruş noktasının yukarı kayması (0.1R ≈ 4°).
+  // Oyuncu istekayı olabildiğince düz tutar, mecbur kalınca hem yükseltir hem üstten vurur.
+  const D = 180 / Math.PI, K = 40;
+  let best = null;
+  for (let th = thUser; th <= THETA_MAX + 1e-9; th += 0.75 / D) {
+    const dth = (th - thUser) * D;
+    if (best && dth >= best.cost) break;
+    const [aa, bb] = clampTip(a, b, th);
+    const g = tipRegion(th);
+    const top = g.cy + g.ry * Math.sqrt(Math.max(0, 1 - (aa / g.rx) ** 2));
+    const bWant = clampTip(a, b, thUser)[1];
+    for (let k = 0; k <= 10; k++) {
+      const b2 = bb + (top - bb) * k / 10;
+      const cost = dth + K * Math.abs(b2 - bWant);
+      if (best && cost >= best.cost) break;
+      if (cueClear(balls, table, phi, aa, b2, th)) { best = { cost, theta: th, a: aa, b: b2 }; break; }
+    }
+  }
+  if (!best) { const [aa, bb] = clampTip(a, b, THETA_MAX); best = { theta: THETA_MAX, a: aa, b: bb, cost: 1e9 }; }
+  const want = clampTip(a, b, thUser);
+  return { theta: best.theta, a: best.a, b: best.b,
+    forced: best.theta > thUser + 1e-6 || Math.abs(best.b - want[1]) > 1e-3 || Math.abs(best.a - want[0]) > 1e-3 };
 }

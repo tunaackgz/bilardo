@@ -37,22 +37,23 @@ const camera = new THREE.PerspectiveCamera(42, 1, 0.02, 40);
 const tableMesh = S.buildTableMesh(table);
 scene.add(tableMesh);
 S.buildRoom(scene, table);
-const mainLamp = S.buildLamp(); scene.add(mainLamp);
-scene.add(new THREE.HemisphereLight(0x8a7560, 0x1a120c, 0.45));
-for (const x of [-0.75, 0, 0.75]) {
-  const sp = new THREE.SpotLight(0xfff0dc, 4.2, 0, 1.0, 0.85, 2);
-  sp.position.set(x, 0.97, 0); sp.target.position.set(x * 0.85, 0, 0);
+scene.add(S.buildCeilingPanel());
+scene.add(new THREE.HemisphereLight(0xc8ccd4, 0x1a1816, 0.5));
+// tavandaki spotlar (masanın 2.4 m üstünde, görüşü kapatmaz)
+for (const x of [-0.85, 0, 0.85]) {
+  const sp = new THREE.SpotLight(0xfff3e6, 13, 0, 0.6, 0.55, 2);
+  sp.position.set(x, S.CEIL_Y - 0.03, 0); sp.target.position.set(x * 0.9, 0, 0);
   sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024);
-  sp.shadow.bias = -0.0003; sp.shadow.radius = 4;
-  sp.shadow.camera.near = 0.3; sp.shadow.camera.far = 2.5;
+  sp.shadow.bias = -0.0002; sp.shadow.radius = 3;
+  sp.shadow.camera.near = 1.5; sp.shadow.camera.far = 3.4;
   scene.add(sp, sp.target);
 }
 // arka plandaki masalar
 const BM = S.buildBalls();
 for (const [x, z, seed] of [[-3.7, -2.75, 1], [3.7, -2.75, 2]]) {
   const t = tableMesh.clone(); t.position.set(x, 0, z); scene.add(t);
-  const l = S.buildLamp(); l.position.set(x, 0, z); scene.add(l);
-  const sp = new THREE.SpotLight(0xfff0dc, 4.5, 0, 1.0, 0.8, 2); sp.position.set(x, 0.97, z); sp.target.position.set(x, 0, z);
+  const l = S.buildCeilingPanel(); l.position.set(x, 0, z); scene.add(l);
+  const sp = new THREE.SpotLight(0xfff3e6, 18, 0, 0.62, 0.6, 2); sp.position.set(x, S.CEIL_Y - 0.03, z); sp.target.position.set(x, 0, z);
   scene.add(sp, sp.target);
   let s = seed * 9301;
   const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
@@ -77,6 +78,15 @@ let aidLevel = 'full';      // full|short|off
 let state = 'menu';         // menu|place|aim|stroke|roll|bot|over
 const shotUI = { phi: 0, power: 0, a: 0, b: 0, theta: 0 };
 let manualCall = false;
+let eff = { theta: 0, a: 0, b: 0, forced: false }, effKey = '';
+// isteka kısıtı: bant/kasa ve toplara çarpmadan vurulabilecek açı ve vuruş noktası
+function getEff() {
+  if (!game) return eff;
+  const c = cueBall();
+  const key = [shotUI.phi.toFixed(4), shotUI.a.toFixed(3), shotUI.b.toFixed(3), shotUI.theta, c.x.toFixed(4), c.y.toFixed(4), game.shotNo].join('|');
+  if (key !== effKey) { effKey = key; eff = P.constrainCue(game.balls, table, shotUI.phi, shotUI.a, shotUI.b, shotUI.theta * D2R); }
+  return eff;
+}
 let roll = null;            // { res, t, ev }
 let stroke = null;          // { shot, res, t, dur, pull0 }
 let botAnim = null;
@@ -127,21 +137,32 @@ function updateHUD() {
 
 function updateShotInfo() {
   const V = powerToV(shotUI.power);
-  const v = P.ballSpeedFor({ phi: 0, V, a: shotUI.a, b: shotUI.b, theta: shotUI.theta * D2R });
+  const e = getEff();
+  const v = P.ballSpeedFor({ phi: 0, V, a: e.a, b: e.b, theta: e.theta });
   $('pfill').style.height = (shotUI.power * 100) + '%';
   $('pval').textContent = Math.round(shotUI.power * 100) + '%';
   $('pspd').innerHTML = `${v.toFixed(2)}<br>m/s`;
-  $('sdot').style.left = (50 + shotUI.a * 50) + '%';
-  $('sdot').style.top = (50 - shotUI.b * 50) + '%';
-  $('elevIn').value = shotUI.theta; $('elevV').textContent = shotUI.theta + '°';
-  const vert = shotUI.b > 0.02 ? `Üst ${shotUI.b.toFixed(2)}R` : shotUI.b < -0.02 ? `Alt ${(-shotUI.b).toFixed(2)}R` : 'Orta';
-  const side = shotUI.a > 0.02 ? `Sağ ${shotUI.a.toFixed(2)}R` : shotUI.a < -0.02 ? `Sol ${(-shotUI.a).toFixed(2)}R` : 'Yan yok';
+  $('sdot').style.left = (50 + e.a * 50) + '%';
+  $('sdot').style.top = (50 - e.b * 50) + '%';
+  $('sreq').style.left = (50 + shotUI.a * 50) + '%';
+  $('sreq').style.top = (50 - shotUI.b * 50) + '%';
+  $('sreq').classList.toggle('hidden', Math.hypot(e.a - shotUI.a, e.b - shotUI.b) < 0.02);
+  const g = P.tipRegion(e.theta), sr = $('sreg').style;
+  sr.left = (50 + (g.cx - g.rx) * 50) + '%'; sr.width = (g.rx * 100) + '%';
+  sr.top = (50 - (g.cy + g.ry) * 50) + '%'; sr.height = (g.ry * 100) + '%';
+  const effDeg = Math.round(e.theta / D2R);
+  $('elevIn').value = shotUI.theta;
+  $('elevV').innerHTML = effDeg > shotUI.theta ? `${shotUI.theta}°<br><b>→ ${effDeg}°</b>` : shotUI.theta + '°';
+  $('sblock').classList.toggle('hidden', !e.forced || state !== 'aim');
+  const vert = e.b > 0.02 ? `Üst ${e.b.toFixed(2)}R` : e.b < -0.02 ? `Alt ${(-e.b).toFixed(2)}R` : 'Orta';
+  const side = e.a > 0.02 ? `Sağ ${e.a.toFixed(2)}R` : e.a < -0.02 ? `Sol ${(-e.a).toFixed(2)}R` : 'Yan yok';
   let ang = (-shotUI.phi / D2R) % 360; if (ang < 0) ang += 360;
   $('sinfo').innerHTML = `<span>Dikey: <b>${vert}</b></span><span>Yan: <b>${side}</b></span><span>Açı: <b>${ang.toFixed(2)}°</b></span>`;
 }
 
 function setHint() {
   const h = $('hint');
+  $('sblock').classList.toggle('hidden', !(game && state === 'aim' && getEff().forced));
   let s = '';
   if (state === 'place') s = `<b>Elde top</b> — beyazı yerleştirmek için masaya tıkla${game.kitchen ? ' (kırış çizgisinin gerisine)' : ''}`;
   else if (state === 'aim') s = `Sürükle: nişan · <kbd>←</kbd><kbd>→</kbd> ince · Güç çubuğunu aşağı çek ve bırak · <kbd>V</kbd> görünüm`;
@@ -226,7 +247,8 @@ function placeAt(x, y) {
 function takeShot() {
   if (state !== 'aim' || shotUI.power < 0.01) return;
   if (Rules.isOnEight(game, game.turn) && game.calledPocket === null) { toast('8 numara için önce cep seç.', true); return; }
-  const shot = { phi: shotUI.phi, V: powerToV(shotUI.power), a: shotUI.a, b: shotUI.b, theta: shotUI.theta * D2R };
+  const e = getEff();
+  const shot = { phi: shotUI.phi, V: powerToV(shotUI.power), a: e.a, b: e.b, theta: e.theta };
   beginStroke(shot);
 }
 
@@ -239,6 +261,7 @@ function beginStroke(shot) {
 }
 
 function beginRoll(res) {
+  res.shotParams = stroke ? stroke.shot : getEff();
   roll = { res, t: 0, ev: 0, end: res.duration + 0.25, potted: new Set(res.pocketed.map(p => p.id)) };
   for (const p of res.pocketed) roll.end = Math.max(roll.end, p.t + 0.6);
   state = 'roll';
@@ -375,18 +398,16 @@ function renderRoll() {
 }
 
 // isteka konumu
-function placeCue(pull) {
+function placeCue(pull, e = getEff()) {
   const c = cueBall();
-  const phi = shotUI.phi, th = shotUI.theta * D2R;
+  const phi = shotUI.phi, th = e.theta, a = e.a, b = e.b;
   const cp = Math.cos(phi), spn = Math.sin(phi), ct = Math.cos(th), st = Math.sin(th);
+  const cc = Math.sqrt(Math.max(0, 1 - a * a - b * b));
+  // temas noktası (yatay bakışta a sağ, b yukarı) ve isteka ekseni D (topa doğru)
+  const px = c.x + P.R * (a * spn - cc * cp), py = c.y + P.R * (-a * cp - cc * spn), pz = P.R + P.R * b;
   const D = [cp * ct, spn * ct, -st];
-  const right = [spn, -cp, 0], U = [-cp * st, -spn * st, ct];
-  const a = shotUI.a, b = shotUI.b, cc = Math.sqrt(Math.max(0, 1 - a * a - b * b));
   const off = 0.004 + pull;
-  const tx = c.x + P.R * (a * right[0] + b * U[0] - cc * D[0]) - D[0] * off;
-  const ty = c.y + P.R * (a * right[1] + b * U[1] - cc * D[1]) - D[1] * off;
-  const tz = P.R + P.R * (a * right[2] + b * U[2] - cc * D[2]) - D[2] * off;
-  cue.position.set(tx, tz, -ty);
+  cue.position.set(px - D[0] * off, pz - D[2] * off, -(py - D[1] * off));
   const back = new THREE.Vector3(-D[0], -D[2], D[1]);
   cue.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), back);
 }
@@ -477,7 +498,9 @@ function cameraTargets(dt) {
     const s = backClearance(c, shotUI.phi) + P.CUSHION_W + S.RAIL + 0.02;
     const horiz = d * Math.cos(cam.pitch);
     const pMin = horiz > s ? Math.atan((0.075 - P.R) / s) : 0;
-    const p = Math.max(cam.pitch, pMin);
+    // kamera istekanın üstünden baksın (isteka yükseldiyse kamera da yükselir)
+    const pCue = (state === 'aim' || state === 'bot') ? getEff().theta + 7 * D2R : 0;
+    const p = Math.max(cam.pitch, pMin, pCue);
     tgtPos.copy(center).addScaledVector(dir, -d * Math.cos(p)); tgtPos.y += d * Math.sin(p);
     tgtLook.copy(center).addScaledVector(dir, d * 0.42 * Math.cos(p));
   }
@@ -561,14 +584,13 @@ let sdrag = false;
 const setSpin = e => {
   const r = spinEl.getBoundingClientRect();
   let a = ((e.clientX - r.left) / r.width - 0.5) * 2, b = -((e.clientY - r.top) / r.height - 0.5) * 2;
-  const m = Math.hypot(a, b), lim = P.PARAMS.maxOffset;
-  if (m > lim) { a *= lim / m; b *= lim / m; }
+  [a, b] = P.clampTip(a, b, shotUI.theta * D2R);
   shotUI.a = a; shotUI.b = b; updateShotInfo();
 };
 spinEl.addEventListener('pointerdown', e => { if (state !== 'aim') return; sdrag = true; spinEl.setPointerCapture(e.pointerId); setSpin(e); });
 spinEl.addEventListener('pointermove', e => { if (sdrag) setSpin(e); });
 spinEl.addEventListener('pointerup', () => { sdrag = false; });
-$('elevIn').addEventListener('input', e => { if (state !== 'aim') { e.target.value = shotUI.theta; return; } shotUI.theta = +e.target.value; updateShotInfo(); });
+$('elevIn').addEventListener('input', e => { if (state !== 'aim') { e.target.value = shotUI.theta; return; } shotUI.theta = +e.target.value; [shotUI.a, shotUI.b] = P.clampTip(shotUI.a, shotUI.b, shotUI.theta * D2R); updateShotInfo(); });
 
 // klavye
 const held = {};
@@ -589,7 +611,7 @@ window.addEventListener('keydown', e => {
     const sp = 0.05;
     if (e.code === 'KeyW') shotUI.b += sp; if (e.code === 'KeyS') shotUI.b -= sp;
     if (e.code === 'KeyD') shotUI.a += sp; if (e.code === 'KeyA') shotUI.a -= sp;
-    const m = Math.hypot(shotUI.a, shotUI.b); if (m > lim) { shotUI.a *= lim / m; shotUI.b *= lim / m; }
+    [shotUI.a, shotUI.b] = P.clampTip(shotUI.a, shotUI.b, shotUI.theta * D2R);
     if (e.code === 'KeyR') { shotUI.a = 0; shotUI.b = 0; shotUI.theta = 0; }
     if (e.code === 'KeyQ') shotUI.theta = clamp(shotUI.theta - 2, 0, 70);
     if (e.code === 'KeyE') shotUI.theta = clamp(shotUI.theta + 2, 0, 70);
@@ -646,6 +668,14 @@ for (const segId of ['modeSeg', 'aidSeg']) {
   });
 }
 try { const n = localStorage.getItem('bilardo.name'); if (n) $('nameIn').value = n; } catch (e) {}
+function setCloth(key) {
+  const col = S.CLOTH_COLORS[key] || S.CLOTH_COLORS.blue;
+  for (const m of tableMesh.userData.clothMats) m.color.set(col);
+  [...$('clothSeg').children].forEach(x => x.classList.toggle('on', x.dataset.v === key));
+  try { localStorage.setItem('bilardo.cloth', key); } catch (e) {}
+}
+$('clothSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCloth(b.dataset.v); });
+try { setCloth(localStorage.getItem('bilardo.cloth') || 'blue'); } catch (e) { setCloth('blue'); }
 $('nameIn').addEventListener('change', e => { try { localStorage.setItem('bilardo.name', e.target.value); } catch (er) {} });
 
 // ---------------------------------------------------------------- döngü
@@ -676,7 +706,7 @@ function frame(now) {
     if (state === 'stroke') {
       stroke.t += dt;
       const t = stroke.t, d = stroke.dur;
-      if (t < d) placeCue(stroke.pull0 * (1 - ease(t / d)));
+      if (t < d) placeCue(stroke.pull0 * (1 - ease(t / d)), stroke.shot);
       else {
         if (!stroke.hit) { stroke.hit = true; sfx('cue', stroke.res.events[0] ? stroke.res.events[0].v : 1); beginRoll(stroke.res); }
       }
@@ -685,7 +715,7 @@ function frame(now) {
       roll.t += dt * (fast ? 3 : 1) * testScale;
       renderRoll();
       const ft = roll.t;
-      if (ft < 0.35) { cue.visible = true; placeCue(-0.02 - ft * 0.1); cue.traverse(o => { if (o.material) { o.material.transparent = true; o.material.opacity = 1 - ft / 0.35; } }); }
+      if (ft < 0.35) { cue.visible = true; placeCue(-0.02 - ft * 0.1, roll.res.shotParams); cue.traverse(o => { if (o.material) { o.material.transparent = true; o.material.opacity = 1 - ft / 0.35; } }); }
       else cue.visible = false;
       if (roll.t >= roll.end) { cue.traverse(o => { if (o.material) o.material.opacity = 1; }); finishRoll(); }
     } else if (state === 'aim' || state === 'bot' || state === 'place') {
@@ -700,7 +730,6 @@ function frame(now) {
     if (state === 'aim' || state === 'bot' || state === 'place') updateAids(); else if (state !== 'stroke') setAidsVisible(false);
     if (state === 'bot' || state === 'place') AA.grp.visible = false;
     cameraTargets(dt);
-    mainLamp.visible = cam.view !== 'top';
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

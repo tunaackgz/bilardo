@@ -44,12 +44,13 @@ export function ballTexture(id) {
   return tex(c);
 }
 
-export function clothTexture(hex = '#1d6a43') {
+// Nötr çuha dokusu: renk malzeme rengiyle verilir (çuha rengi seçilebilsin)
+export function clothTexture() {
   const [c, g] = cv(512, 512);
-  g.fillStyle = hex; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, 512, 512);
   const img = g.getImageData(0, 0, 512, 512), d = img.data, r = rng(7);
   for (let i = 0; i < d.length; i += 4) {
-    const n = (r() - 0.5) * 18;
+    const n = (r() - 0.5) * 30;
     d[i] += n; d[i + 1] += n; d[i + 2] += n;
   }
   g.putImageData(img, 0, 0);
@@ -159,5 +160,64 @@ export function scoreboardTexture() {
   const rows = ['8-TOP  •  9-TOP  •  3-BANT', 'Saatlik masa ücreti tahtada', 'Lütfen istekayı tebeşirleyin'];
   rows.forEach((t, i) => g.fillText(t, 24, 100 + i * 40));
   g.strokeStyle = 'rgba(235,230,215,0.25)'; g.lineWidth = 2; g.strokeRect(8, 8, 496, 240);
+  return tex(c);
+}
+
+// ---- modern salon dokuları ----
+export function concreteTexture(seed = 5, base = 74, joints = true) {
+  const [c, g] = cv(1024, 1024);
+  const r = rng(seed);
+  g.fillStyle = `rgb(${base},${base - 2},${base - 5})`; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 1800; i++) {
+    const x = r() * 1024, y = r() * 1024, rad = 4 + r() * 40, a = r() * 0.022;
+    const dark = r() < 0.5;
+    g.fillStyle = dark ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * 0.6})`;
+    g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+  }
+  const img = g.getImageData(0, 0, 1024, 1024), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+  if (joints) {
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, 512); g.lineTo(1024, 512); g.moveTo(512, 0); g.lineTo(512, 1024); g.stroke();
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    for (const x of [128, 384, 640, 896]) for (const y of [128, 384, 640, 896]) { g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill(); }
+  }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+export function slatTexture() {
+  const [c, g] = cv(512, 512);
+  const r = rng(17);
+  g.fillStyle = '#0d0b0a'; g.fillRect(0, 0, 512, 512);
+  for (let x = 0; x < 512; x += 32) {
+    const s = 0.8 + r() * 0.25;
+    g.fillStyle = `rgb(${92 * s | 0},${58 * s | 0},${36 * s | 0})`; g.fillRect(x + 4, 0, 24, 512);
+    for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(30,15,8,${0.15 + r() * 0.2})`; g.fillRect(x + 4 + r() * 22, 0, 1 + r() * 2, 512); }
+  }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+export function neonTexture(text, color = '#7fe3ff') {
+  const [c, g] = cv(1024, 256);
+  g.clearRect(0, 0, 1024, 256);
+  g.font = '600 150px "Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = color; g.shadowBlur = 40; g.fillStyle = color;
+  g.fillText(text, 512, 132); g.shadowBlur = 16; g.fillText(text, 512, 132);
+  g.shadowBlur = 0; g.fillStyle = '#ffffff'; g.globalAlpha = 0.85; g.fillText(text, 512, 132);
+  return tex(c);
+}
+
+export function screenTexture(lines) {
+  const [c, g] = cv(768, 432);
+  const gr = g.createLinearGradient(0, 0, 0, 432); gr.addColorStop(0, '#0d1520'); gr.addColorStop(1, '#070a10');
+  g.fillStyle = gr; g.fillRect(0, 0, 768, 432);
+  g.fillStyle = '#7fe3ff'; g.font = '600 46px "Barlow Condensed", Arial, sans-serif'; g.fillText(lines[0], 40, 80);
+  g.fillStyle = 'rgba(220,235,255,0.8)'; g.font = '30px "Barlow Condensed", Arial, sans-serif';
+  lines.slice(1).forEach((t, i) => g.fillText(t, 40, 150 + i * 56));
+  g.fillStyle = 'rgba(127,227,255,0.25)'; g.fillRect(40, 100, 688, 3);
   return tex(c);
 }
