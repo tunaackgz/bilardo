@@ -69,6 +69,14 @@ headLine.rotation.x = -Math.PI / 2; headLine.position.set(P.HEAD_X, 0.0008, 0); 
 let game = null;
 let mode = 'medium';        // easy|medium|hard|local
 let aidLevel = 'full';      // full|short|off
+// İki insan karşı karşıyayken (aynı bilgisayar ya da online) nişan yardımı tamamen kapalı: adil oyun
+const isPvP = () => !!game && !game.players.some(p => p.type === 'bot');
+const aidNow = () => isPvP() ? 'off' : aidLevel;
+function updateAidBtn() {
+  const pvp = isPvP();
+  $('bAid').textContent = pvp ? 'Yardım: Kapalı (2 oyuncu)' : 'Yardım: ' + AID_NAMES[aidLevel];
+  $('bAid').disabled = pvp;
+}
 let state = 'menu';         // menu|place|aim|stroke|roll|bot|over
 const shotUI = { phi: 0, power: 0, a: 0, b: 0, theta: 0 };
 let manualCall = false;
@@ -185,6 +193,7 @@ function startGame() {
   beginGame();
 }
 function beginGame() {
+  updateAidBtn();
   $('menu').classList.add('hidden'); $('over').classList.add('hidden');
   showHUD(true);
   Object.assign(shotUI, { phi: 0, power: 0, a: 0, b: 0, theta: 0 });
@@ -508,12 +517,13 @@ function placeCue(pull, e = getEff()) {
 function setAidsVisible(v) { AA.grp.visible = v; if (!v) AA.pocketMark.visible = false; }
 
 function updateAids() {
-  const show = state === 'aim' && isHumanTurn() && aidLevel !== 'off';
+  const show = state === 'aim' && isHumanTurn() && aidNow() !== 'off';
   AA.grp.visible = show;
   const c = cueBall();
   const hit = P.castAim(game.balls, table, c.x, c.y, shotUI.phi);
   // otomatik cep tahmini (8 numara)
-  if (state === 'aim' && isHumanTurn() && Rules.isOnEight(game, game.turn) && !manualCall && hit && hit.kind === 'ball' && hit.id === 8) {
+  // (iki oyunculu oyunda tahmin de bir ipucu olduğu için kapalı: cep elle seçilir)
+  if (aidNow() !== 'off' && state === 'aim' && isHumanTurn() && Rules.isOnEight(game, game.turn) && !manualCall && hit && hit.kind === 'ball' && hit.id === 8) {
     const b = game.balls[8], dx = b.x - hit.gx, dy = b.y - hit.gy, d = Math.hypot(dx, dy);
     let best = null, bd = -2;
     for (const p of table.pockets) {
@@ -535,7 +545,7 @@ function updateAids() {
   S.setLine(AA.aim, start, gpos);
   AA.ghost.position.set(hit.gx, P.R, -hit.gy);
   AA.ring.position.set(hit.gx, 0.0015, -hit.gy);
-  const full = aidLevel === 'full';
+  const full = aidNow() === 'full';
   AA.obj.visible = AA.cue.visible = false;
   if (hit.kind === 'ball') {
     const b = game.balls[hit.id];
@@ -791,7 +801,7 @@ function toggleView() {
   cam.view = cam.view === 'top' ? 'aim' : 'top'; updateViewBtn();
 }
 const AID_NAMES = { full: 'Tam', short: 'Kısa', off: 'Kapalı' };
-function cycleAid() { aidLevel = { full: 'short', short: 'off', off: 'full' }[aidLevel]; $('bAid').textContent = 'Yardım: ' + AID_NAMES[aidLevel]; }
+function cycleAid() { if (isPvP()) return; aidLevel = { full: 'short', short: 'off', off: 'full' }[aidLevel]; updateAidBtn(); }
 let soundOn = true;
 function toggleSound() { soundOn = !soundOn; setMuted(!soundOn); $('bSound').textContent = 'Ses: ' + (soundOn ? 'Açık' : 'Kapalı'); }
 function toggleMenu() {
@@ -830,7 +840,7 @@ for (const segId of ['modeSeg', 'aidSeg']) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     [...$(segId).children].forEach(x => x.classList.toggle('on', x === b));
     if (segId === 'modeSeg') { mode = b.dataset.v; $('onlineBox').classList.toggle('hidden', mode !== 'online'); $('bStart').classList.toggle('hidden', mode === 'online' && !game); }
-    else { aidLevel = b.dataset.v; $('bAid').textContent = 'Yardım: ' + AID_NAMES[aidLevel]; }
+    else { aidLevel = b.dataset.v; updateAidBtn(); }
   });
 }
 try { const n = localStorage.getItem('bilardo.name'); if (n) $('nameIn').value = n; } catch (e) {}

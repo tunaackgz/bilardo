@@ -23,7 +23,7 @@ Tarayıcıda çalışan, gerçekçi fizik simülasyonlu 3B 8-top bilardo oyunu. 
 | Q E / dikey kaydırıcı | Isteka yüksekliği (masse, swerve) |
 | Fare tekerleği | Yakınlaş / uzaklaş |
 | V | Üstten görünüm ↔ isteka arkası |
-| H | Nişan yardımı: Tam / Kısa / Kapalı |
+| H | Nişan yardımı: Tam / Kısa / Kapalı (yalnız bota karşı; iki oyunculu ve online oyunda her zaman kapalı, 8 için cep de elle seçilir) |
 | F (basılı) | Toplar dönerken 3× hızlandır |
 | B | Elde topta beyazı yeniden yerleştir |
 
