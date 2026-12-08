@@ -185,12 +185,12 @@ export function buildTableMesh(table, opts = {}) {
 }
 
 // Tavana gömülü LED panel (masanın üstünde, görüşü kapatmaz)
-export function buildCeilingPanel() {
+export function buildCeilingPanel(ceilY = CEIL_Y) {
   const g = new THREE.Group();
   const frame = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.3), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.6 }));
-  frame.rotation.x = Math.PI / 2; frame.position.y = CEIL_Y - 0.004; g.add(frame);
+  frame.rotation.x = Math.PI / 2; frame.position.y = ceilY - 0.004; g.add(frame);
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.1), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff6ea, emissiveIntensity: 2.2 }));
-  panel.rotation.x = Math.PI / 2; panel.position.y = CEIL_Y - 0.006; g.add(panel);
+  panel.rotation.x = Math.PI / 2; panel.position.y = ceilY - 0.006; g.add(panel);
   return g;
 }
 

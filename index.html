@@ -152,10 +152,18 @@ input[type=text]:focus{outline:2px solid var(--brass);outline-offset:1px}
       <div class="seg" id="modeSeg">
         <button data-v="easy">Bot · Kolay</button><button data-v="medium" class="on">Bot · Orta</button><button data-v="hard">Bot · Zor</button>
         <button data-v="local">İki kişi<small>aynı bilgisayar</small></button>
-        <button data-v="online" disabled>Online<small>v2'de geliyor</small></button>
+        <button data-v="online">Online<small>oda koduyla</small></button>
       </div></div>
+    <div id="onlineBox" class="row hidden">
+      <div class="actions"><button id="bHost">Oda kur</button></div>
+      <div id="onCode" class="hidden" style="font:700 40px/1 'Barlow Condensed';letter-spacing:.18em;color:var(--brass);text-align:center;padding:4px 0"></div>
+      <div class="actions"><input id="joinIn" type="text" maxlength="5" placeholder="Oda kodu" autocomplete="off" style="text-transform:uppercase;letter-spacing:.15em;flex:1"><button id="bJoin">Katıl</button></div>
+      <div id="onStatus" style="font-size:13px;color:var(--dim)">Bir kişi oda kurar, diğeri kodla katılır. Online oyun GitHub Pages adresinde çalışır.</div>
+    </div>
     <div class="row"><label>Nişan yardımı</label>
       <div class="seg" id="aidSeg"><button data-v="full" class="on">Tam</button><button data-v="short">Kısa</button><button data-v="off">Kapalı</button></div></div>
+    <div class="row"><label>Ortam</label>
+      <div class="seg" id="envSeg"><button data-v="modern" class="on">Modern salon</button><button data-v="villa">Villa · havuz</button><button data-v="hall">Kalabalık salon</button><button data-v="sky">Gökdelen · gece</button></div></div>
     <div class="row"><label>Çuha rengi</label>
       <div class="seg" id="clothSeg"><button data-v="blue" class="on">Mavi</button><button data-v="green">Yeşil</button><button data-v="gray">Gri</button><button data-v="red">Bordo</button></div></div>
     <div class="actions"><button id="bStart" class="primary">Oyuna başla</button><button id="bResume" class="hidden">Devam et</button></div>
@@ -183,6 +191,7 @@ input[type=text]:focus{outline:2px solid var(--brass);outline-offset:1px}
 
 <div id="loading" class="overlay" style="z-index:30"><div class="cond" style="font-size:22px;color:var(--dim)">Salon hazırlanıyor…</div></div>
 
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 <script type="module" src="./js/main.js"></script>
 </body>

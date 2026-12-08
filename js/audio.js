@@ -32,10 +32,10 @@ function tone(t, dur, freq, gain, type = 'sine', fEnd) {
 
 const lvl = v => Math.min(1, Math.pow(v / 3, 0.8));
 
-export function sfx(type, v = 1, delay = 0) {
+export function sfx(type, v = 1, delay = 0, gain = 1) {
   if (!ctx || muted) return;
   const t = ctx.currentTime + delay;
-  const k = lvl(v);
+  const k = lvl(v) * gain;
   if (k < 0.01) return;
   switch (type) {
     case 'ball':
@@ -60,3 +60,44 @@ export function sfx(type, v = 1, delay = 0) {
       break;
   }
 }
+
+// ---- ortam sesi (salon uğultusu, şehir, havuz başı) ----
+let amb = null, ambKind = null, ambTimer = null;
+function noiseLoop() {
+  const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s;
+}
+export function setAmbience(kind) {
+  ambKind = kind;
+  if (!ctx) return;
+  if (amb) { try { amb.forEach(n => n.stop ? n.stop() : n.disconnect()); } catch (e) {} amb = null; }
+  clearTimeout(ambTimer);
+  const out = ctx.createGain(); out.gain.value = 0; out.connect(master);
+  out.gain.linearRampToValueAtTime(1, ctx.currentTime + 1.5);
+  const nodes = [out];
+  const layer = (type, f, q, g) => {
+    const s = noiseLoop(), fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    const gn = ctx.createGain(); gn.gain.value = g; s.connect(fl); fl.connect(gn); gn.connect(out); s.start(); nodes.push(s); return gn;
+  };
+  if (kind === 'crowd') {
+    const g = layer('bandpass', 520, 0.8, 0.10); layer('bandpass', 1400, 1.2, 0.035);
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.23; lg.gain.value = 0.035;
+    lfo.connect(lg); lg.connect(g.gain); lfo.start(); nodes.push(lfo);
+  } else if (kind === 'city') {
+    layer('lowpass', 180, 0.7, 0.12); layer('bandpass', 700, 0.6, 0.012);
+  } else if (kind === 'villa') {
+    layer('highpass', 2500, 0.5, 0.006); layer('lowpass', 300, 0.5, 0.02);
+    const chirp = () => {
+      if (ambKind !== 'villa' || !ctx) return;
+      if (!muted) { const t = ctx.currentTime; const n = 2 + Math.floor(Math.random() * 4);
+        for (let i = 0; i < n; i++) { const f0 = 3000 + Math.random() * 2500; tone(t + i * 0.11, 0.07, f0, 0.025, 'sine', f0 * (1.2 + Math.random() * 0.4)); } }
+      ambTimer = setTimeout(chirp, 2500 + Math.random() * 6000);
+    };
+    ambTimer = setTimeout(chirp, 1500);
+  } else {
+    layer('lowpass', 140, 0.7, 0.05);
+  }
+  amb = nodes;
+}
+export function resumeAmbience() { if (ctx && !amb && ambKind) setAmbience(ambKind); }

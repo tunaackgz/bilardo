@@ -221,3 +221,118 @@ export function screenTexture(lines) {
   g.fillStyle = 'rgba(127,227,255,0.25)'; g.fillRect(40, 100, 688, 3);
   return tex(c);
 }
+
+// ---- ortam dokuları ----
+export function carpetTexture() {
+  const [c, g] = cv(512, 512); const r = rng(23);
+  g.fillStyle = '#0d0b24'; g.fillRect(0, 0, 512, 512);
+  const cols = ['#e0338f', '#2bd4e8', '#f5c542', '#7b4dff', '#28d07a'];
+  for (let i = 0; i < 70; i++) {
+    g.strokeStyle = cols[Math.floor(r() * cols.length)]; g.lineWidth = 3 + r() * 3; g.globalAlpha = 0.42;
+    const x = r() * 512, y = r() * 512, s = 10 + r() * 22, k = r();
+    g.beginPath();
+    if (k < 0.33) g.arc(x, y, s, 0, Math.PI * 2);
+    else if (k < 0.66) { g.moveTo(x, y - s); g.lineTo(x + s, y + s); g.lineTo(x - s, y + s); g.closePath(); }
+    else { g.moveTo(x - s, y); for (let j = 0; j < 4; j++) g.lineTo(x - s + (j + 1) * s / 2, y + (j % 2 ? -1 : 1) * s / 3); }
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+export function marbleTexture(base = '#15161a', vein = 'rgba(200,190,170,0.22)', seed = 31) {
+  const [c, g] = cv(1024, 1024); const r = rng(seed);
+  g.fillStyle = base; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 26; i++) {
+    g.strokeStyle = vein; g.lineWidth = 0.6 + r() * 2.2;
+    let x = r() * 1024, y = r() * 1024; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 40; k++) { x += (r() - 0.3) * 40; y += (r() - 0.5) * 40; g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2; g.strokeRect(0, 0, 1024, 1024);
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+export function plankTexture(base = [196, 160, 118], seed = 13) {
+  const [c, g] = cv(1024, 1024); const r = rng(seed);
+  const pw = 128;
+  for (let x = 0; x < 1024; x += pw) {
+    let y = -r() * 700;
+    while (y < 1024) {
+      const len = 400 + r() * 500, s = 0.88 + r() * 0.2;
+      g.fillStyle = `rgb(${base[0] * s | 0},${base[1] * s | 0},${base[2] * s | 0})`; g.fillRect(x, y, pw, len);
+      for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(90,55,25,${0.06 + r() * 0.12})`; g.lineWidth = 1 + r() * 2; const xx = x + r() * pw; g.beginPath(); g.moveTo(xx, y); g.lineTo(xx + (r() - 0.5) * 10, y + len); g.stroke(); }
+      g.fillStyle = 'rgba(60,35,15,0.35)'; g.fillRect(x, y, pw, 2); g.fillRect(x, y, 2, len);
+      y += len;
+    }
+  }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+export function waterTexture() {
+  const [c, g] = cv(512, 512); const r = rng(5);
+  g.fillStyle = '#1aa6c9'; g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = 'rgba(220,255,255,0.35)';
+  for (let i = 0; i < 160; i++) {
+    g.lineWidth = 1 + r() * 2.5; g.beginPath();
+    const x = r() * 512, y = r() * 512, s = 14 + r() * 30;
+    g.moveTo(x, y); g.bezierCurveTo(x + s * r(), y - s, x + s, y + s * r(), x + s * 1.4, y + s * 0.2); g.stroke();
+  }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+export function cityWindowTexture(seed = 41) {
+  const [c, g] = cv(256, 512); const r = rng(seed);
+  g.fillStyle = '#05060a'; g.fillRect(0, 0, 256, 512);
+  const cols = ['#ffd59a', '#ffe9c4', '#cfe3ff', '#fff4d8', '#ffc77a'];
+  for (let y = 4; y < 512; y += 12) for (let x = 4; x < 256; x += 10) {
+    if (r() < 0.38) { g.fillStyle = cols[Math.floor(r() * cols.length)]; g.globalAlpha = 0.45 + r() * 0.55; g.fillRect(x, y, 6, 7); }
+  }
+  g.globalAlpha = 1;
+  return tex(c);
+}
+
+export function roadTexture() {
+  const [c, g] = cv(256, 256);
+  g.fillStyle = '#07080b'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#2a2018'; g.fillRect(0, 0, 256, 30); g.fillRect(0, 0, 30, 256);
+  g.fillStyle = 'rgba(255,170,80,0.55)'; for (let i = 0; i < 256; i += 32) { g.fillRect(i, 2, 4, 4); g.fillRect(2, i, 4, 4); }
+  g.fillStyle = 'rgba(255,220,150,0.25)'; g.fillRect(0, 14, 256, 1); g.fillRect(14, 0, 1, 256);
+  g.fillStyle = '#0f1116'; g.fillRect(40, 40, 200, 200);
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+export function arcadeTexture(seed) {
+  const [c, g] = cv(128, 128); const r = rng(seed);
+  g.fillStyle = '#050510'; g.fillRect(0, 0, 128, 128);
+  const cols = ['#ff3b8d', '#3bd5ff', '#ffe23b', '#58ff6b', '#ff8a3b'];
+  for (let i = 0; i < 60; i++) { g.fillStyle = cols[Math.floor(r() * 5)]; const s = 4 + Math.floor(r() * 3) * 4; g.fillRect(Math.floor(r() * 30) * 4, Math.floor(r() * 30) * 4, s, s); }
+  g.fillStyle = '#fff'; g.font = 'bold 14px monospace'; g.fillText('SCORE ' + Math.floor(r() * 99999), 6, 16);
+  const t = tex(c); t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+export function dartTexture() {
+  const [c, g] = cv(256, 256);
+  const cx = 128, cy = 128;
+  g.fillStyle = '#111'; g.beginPath(); g.arc(cx, cy, 126, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 20; i++) {
+    const a0 = (i - 0.5) / 20 * Math.PI * 2, a1 = (i + 0.5) / 20 * Math.PI * 2;
+    for (const [r0, r1, cA, cB] of [[18, 70, '#f2e6c8', '#1a1a1a'], [70, 78, '#c62828', '#2e7d32'], [78, 104, '#f2e6c8', '#1a1a1a'], [104, 112, '#c62828', '#2e7d32']]) {
+      g.fillStyle = i % 2 ? cA : cB; g.beginPath(); g.arc(cx, cy, r1, a0, a1); g.arc(cx, cy, r0, a1, a0, true); g.fill();
+    }
+  }
+  g.fillStyle = '#2e7d32'; g.beginPath(); g.arc(cx, cy, 18, 0, 7); g.fill();
+  g.fillStyle = '#c62828'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill();
+  return tex(c);
+}
+
+export function rugTexture() {
+  const [c, g] = cv(512, 512);
+  g.fillStyle = '#d9d1c3'; g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = '#a89a84'; g.lineWidth = 10; g.strokeRect(24, 24, 464, 464);
+  g.lineWidth = 3; g.strokeRect(48, 48, 416, 416);
+  const r = rng(3); const img = g.getImageData(0, 0, 512, 512), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+  return tex(c);
+}

@@ -5,7 +5,13 @@ Tarayıcıda çalışan, gerçekçi fizik simülasyonlu 3B 8-top bilardo oyunu. 
 ## Oyun modları
 - **Bota karşı:** Kolay / Orta / Zor
 - **İki kişi:** aynı bilgisayarda sırayla
-- **Online:** v2'de
+- **Online:** biri **Oda kur** der, ekrana gelen 5 harfli kodu arkadaşına yollar; arkadaşı kodu yazıp **Katıl** der. Bağlantı tarayıcıdan tarayıcıya (WebRTC / PeerJS). Rakibin nişanı, isteka hareketi ve vuruşu canlı görünür; her vuruşun sonucu vuranın bilgisayarından gelir, iki ekran birebir aynı kalır. Oda sahibinin sekmesi açık kalmalı. Online oyun GitHub Pages adresinde çalışır (Claude önizlemesi doğrudan bağlantıya izin vermez). Test için `?net=local` aynı tarayıcıdaki iki sekmeyi bağlar.
+
+## Ortamlar (menüden seçilir, hatırlanır)
+- **Modern salon:** brüt beton, LED şeritler, iki yan masa
+- **Villa · havuz:** açık meşe parke, boydan cam duvar; dışarıda teras, havuz, şezlonglar, palmiyeler, deniz ve gün batımı güneşi (cam kayıtlarının gölgesi içeri düşer); kuş sesleri
+- **Kalabalık salon:** neon halı, atari makineleri, dart, bar; yan masalarda NPC oyuncular aynı fizik motoruyla gerçekten oynar (yürür, eğilir, vurur; topların sesi uzaklığa göre duyulur), salon uğultusu
+- **Gökdelen · gece:** ~185 m yükseklikte cam köşe; aşağıda ışıklı şehir, akan trafik (farlar ve stop lambaları), gökdelen ikaz lambaları, yıldızlar ve ay
 
 ## Kontroller (PC)
 | Girdi | İşlev |
