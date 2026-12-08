@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bilardo Salonu — 8 Top</title>
+<meta name="claude:search" content="Tarayıcıda çalışan 3B 8-top bilardo oyunu. Gerçekçi fizik simülasyonu (spin, kayma-yuvarlanma, bant ve top sürtünmesi) ile loş bir bilardo salonunda bota karşı ya da aynı bilgisayarda iki kişi oynanır. Pool, billiards, eight-ball.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sakin, ciddi bir salon; arayüz masanın önüne geçmez
+   IDEA: bilardo salonundaki pirinç tabelalar ve deri sayı tahtası
+   PICTURE: tam ekran 3B salon; HUD kenarlarda ince cam paneller
+   COLOUR and TYPE: koyu kahve cam, çuha yeşili, pirinç vurgu; Barlow / Barlow Condensed
+   LAYOUT: üstte oyuncular, sağda güç, sol altta spin, ortada mesaj */
+:root{--glass:rgba(16,13,11,.78);--line:rgba(201,162,74,.38);--ink:#efe6d2;--dim:#b9ad94;--brass:#c9a24a;--felt:#2a8a58;--red:#d0503c}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0908;color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px)}
+.cond{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:.02em}
+button{font:600 15px "Barlow Condensed",Barlow,sans-serif;letter-spacing:.03em;color:var(--ink);background:#2a221b;border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:40px}
+button:hover{border-color:var(--brass)}button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+button.primary{background:var(--brass);color:#1a130c;border-color:var(--brass)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#players{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch;z-index:5}
+.pl{min-width:230px;padding:8px 12px;display:grid;gap:4px;transition:border-color .2s, box-shadow .2s}
+.pl.active{border-color:var(--brass);box-shadow:0 0 0 1px var(--brass),0 6px 30px rgba(201,162,74,.18)}
+.pl .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.pl .nm{font:600 19px "Barlow Condensed",sans-serif}
+.pl .gr{font-size:13px;color:var(--dim)}
+.pl .bl{display:flex;gap:3px;min-height:18px}
+.mini{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font:700 9px Barlow,sans-serif;color:#111;position:relative;overflow:hidden;box-shadow:inset -2px -2px 3px rgba(0,0,0,.35)}
+.mini.off{opacity:.18}
+.mini i{background:#f4f1e8;border-radius:50%;width:10px;height:10px;display:grid;place-items:center;font-style:normal;z-index:1}
+.mini.st::before{content:"";position:absolute;inset:0;background:linear-gradient(#f4f1e8 22%,transparent 22% 78%,#f4f1e8 78%)}
+#vs{align-self:center;font:600 14px "Barlow Condensed";color:var(--dim)}
+</style>
+<div id="players" class="hidden">
+  <div class="pl panel" id="p0"><div class="top"><span class="nm"></span><span class="gr"></span></div><div class="bl"></div></div>
+  <span id="vs">VS</span>
+  <div class="pl panel" id="p1"><div class="top"><span class="nm"></span><span class="gr"></span></div><div class="bl"></div></div>
+</div>
+
+<style>
+#toast{position:fixed;top:92px;left:50%;transform:translateX(-50%);padding:9px 16px;max-width:min(640px,92vw);text-align:center;z-index:6;transition:opacity .35s;font-size:15px}
+#toast.foul{border-color:var(--red)}
+#think{position:fixed;top:140px;left:50%;transform:translateX(-50%);padding:6px 12px;font-size:13px;color:var(--dim);z-index:6}
+</style>
+<div id="toast" class="panel hidden"></div>
+<div id="think" class="panel hidden">Bot düşünüyor…</div>
+
+<style>
+#topbtns{position:fixed;top:12px;right:12px;display:flex;gap:6px;z-index:5}
+#topbtns button{padding:8px 11px}
+</style>
+<div id="topbtns" class="hidden">
+  <button id="bView" title="Görünüm (V)">Üstten</button>
+  <button id="bAid" title="Nişan yardımı (H)">Yardım: Tam</button>
+  <button id="bSound" title="Ses (M)">Ses: Açık</button>
+  <button id="bMenu" title="Menü (Esc)">Menü</button>
+</div>
+
+<style>
+#power{position:fixed;right:22px;top:50%;transform:translateY(-50%);width:62px;height:min(52vh,380px);padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:5;user-select:none}
+#ptrack{position:relative;flex:1;width:22px;border-radius:11px;background:linear-gradient(#2b221a,#18120d);border:1px solid var(--line);overflow:hidden;cursor:ns-resize;touch-action:none}
+#pfill{position:absolute;left:0;right:0;top:0;height:0;background:linear-gradient(#c9a24a,#e07a3c 70%,#d0503c)}
+#ptrack::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 9.5%,rgba(0,0,0,.35) 9.5% 10%)}
+#pval{font:600 16px "Barlow Condensed"}#pspd{font-size:12px;color:var(--dim);text-align:center;line-height:1.2}
+.plabel{font-size:12px;color:var(--dim)}
+</style>
+<div id="power" class="panel hidden">
+  <span class="plabel">GÜÇ</span>
+  <div id="ptrack" title="Aşağı çek, bırakınca vurur"><div id="pfill"></div></div>
+  <span id="pval">0%</span><span id="pspd">0.0<br>m/s</span>
+</div>
+
+<style>
+#spinbox{position:fixed;left:14px;bottom:14px;padding:12px;display:flex;gap:14px;align-items:stretch;z-index:5;user-select:none}
+#spin{width:124px;height:124px;border-radius:50%;position:relative;cursor:crosshair;touch-action:none;
+ background:radial-gradient(circle at 38% 32%,#fff 0,#f3efe4 35%,#cfc8b8 75%,#9c9586 100%);box-shadow:0 4px 16px rgba(0,0,0,.5)}
+#spin::before{content:"";position:absolute;inset:25%;border-radius:50%;border:1px dashed rgba(0,0,0,.35)}
+#spin::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid rgba(0,0,0,.12)}
+#sdot{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#2f5fb4;border:2px solid #fff;left:50%;top:50%;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+#elev{display:flex;flex-direction:column;align-items:center;gap:6px;width:46px}
+#elev input{writing-mode:vertical-lr;direction:rtl;height:92px;width:22px;accent-color:var(--brass)}
+#elev span{font-size:12px;color:var(--dim);text-align:center}
+#sinfo{font-size:12.5px;color:var(--dim);display:grid;gap:2px;align-content:center;min-width:120px}
+#sinfo b{color:var(--ink);font-weight:600}
+</style>
+<div id="spinbox" class="panel hidden">
+  <div id="spin" title="Vuruş noktası (WASD, R sıfırla)"><div id="sdot"></div></div>
+  <div id="elev"><span>Isteka</span><input id="elevIn" type="range" min="0" max="70" step="1" value="0" aria-label="Isteka yüksekliği"><span id="elevV">0°</span></div>
+  <div id="sinfo"></div>
+</div>
+
+<style>
+#callbox{position:fixed;right:96px;bottom:14px;padding:10px 12px;z-index:5;display:grid;gap:6px}
+#callbox .t{font:600 14px "Barlow Condensed";color:var(--brass)}
+#mini{position:relative;width:200px;height:110px;background:#1d6a43;border:7px solid #5a2414;border-radius:6px}
+#mini button{position:absolute;width:26px;height:26px;min-height:0;padding:0;border-radius:50%;background:#0b0908;border:2px solid #444;transform:translate(-50%,-50%)}
+#mini button.sel{border-color:#ffcc55;box-shadow:0 0 0 3px rgba(255,204,85,.35)}
+</style>
+<div id="callbox" class="panel hidden">
+  <span class="t">8 numara için cep seç</span>
+  <div id="mini"></div>
+</div>
+
+<style>
+#hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);padding:7px 12px;font-size:12.5px;color:var(--dim);z-index:4;text-align:center;max-width:min(640px,50vw)}
+#hint kbd{font:600 12px Barlow;color:var(--ink);background:#2a221b;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+#bReplace{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);z-index:5}
+</style>
+<div id="hint" class="panel hidden"></div>
+<button id="bReplace" class="hidden">Beyazı yeniden yerleştir (B)</button>
+
+<style>
+.overlay{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:radial-gradient(ellipse at 50% 40%,rgba(11,9,8,.35),rgba(11,9,8,.86));padding:16px}
+.card{width:min(520px,100%);padding:26px 28px;display:grid;gap:16px;max-height:94vh;overflow:auto}
+.card h1{margin:0;font:700 44px/1.02 "Barlow Condensed",sans-serif;letter-spacing:.01em;color:var(--ink)}
+.card h1 small{display:block;font:500 17px Barlow;color:var(--brass);margin-top:6px}
+.card h2{margin:0;font:600 28px/1.1 "Barlow Condensed"}
+.row{display:grid;gap:6px}
+.row>label{font-size:13px;color:var(--dim)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;background:#221b15}
+.seg button.on{background:#3a2e1f;border-color:var(--brass);color:#fff}
+.seg button small{display:block;font:500 11px Barlow;color:var(--dim)}
+input[type=text]{font:16px Barlow;color:var(--ink);background:#1a1511;border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:42px;width:100%}
+input[type=text]:focus{outline:2px solid var(--brass);outline-offset:1px}
+.keys{font-size:13px;color:var(--dim);display:grid;grid-template-columns:auto 1fr;gap:4px 12px}
+.keys kbd{font:600 12px Barlow;color:var(--ink);background:#2a221b;border:1px solid var(--line);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{flex:1}
+</style>
+<div id="menu" class="overlay">
+  <div class="card panel">
+    <h1>Bilardo Salonu<small>8-Top · fizik simülasyonu</small></h1>
+    <div class="row"><label for="nameIn">Adın</label><input id="nameIn" type="text" maxlength="16" value="Tunahan"></div>
+    <div class="row"><label>Rakip</label>
+      <div class="seg" id="modeSeg">
+        <button data-v="easy">Bot · Kolay</button><button data-v="medium" class="on">Bot · Orta</button><button data-v="hard">Bot · Zor</button>
+        <button data-v="local">İki kişi<small>aynı bilgisayar</small></button>
+        <button data-v="online" disabled>Online<small>v2'de geliyor</small></button>
+      </div></div>
+    <div class="row"><label>Nişan yardımı</label>
+      <div class="seg" id="aidSeg"><button data-v="full" class="on">Tam</button><button data-v="short">Kısa</button><button data-v="off">Kapalı</button></div></div>
+    <div class="actions"><button id="bStart" class="primary">Oyuna başla</button><button id="bResume" class="hidden">Devam et</button></div>
+    <details><summary style="cursor:pointer;color:var(--dim)">Kontroller</summary>
+      <div class="keys" style="margin-top:10px">
+        <kbd>Sol tık + sürükle</kbd><span>Nişan (yatay), kamera eğimi (dikey). <kbd>Shift</kbd> ile hassas</span>
+        <kbd>← →</kbd><span>İnce nişan (Shift ile çok ince)</span>
+        <kbd>Güç çubuğu</kbd><span>Aşağı çek, bırakınca vurur · ya da <kbd>↑ ↓</kbd> ile ayarla, <kbd>Boşluk</kbd> ile vur</span>
+        <kbd>W A S D</kbd><span>Vuruş noktası (spin) · <kbd>R</kbd> ortala</span>
+        <kbd>Q E</kbd><span>Isteka yüksekliği (masse için yükselt)</span>
+        <kbd>Fare tekerleği</kbd><span>Yakınlaş / uzaklaş</span>
+        <kbd>V</kbd><span>Üstten görünüm / isteka arkası</span>
+        <kbd>H</kbd><span>Nişan yardımı seviyesi</span>
+        <kbd>F (basılı)</kbd><span>Toplar dönerken hızlandır</span>
+      </div></details>
+  </div>
+</div>
+
+<div id="over" class="overlay hidden">
+  <div class="card panel" style="text-align:center">
+    <h2 id="overT"></h2><p id="overM" style="margin:0;color:var(--dim)"></p>
+    <div class="actions"><button id="bAgain" class="primary">Tekrar oyna</button><button id="bToMenu">Ana menü</button></div>
+  </div>
+</div>
+
+<div id="loading" class="overlay" style="z-index:30"><div class="cond" style="font-size:22px;color:var(--dim)">Salon hazırlanıyor…</div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
