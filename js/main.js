@@ -167,7 +167,7 @@ function setHint() {
   $('sblock').classList.toggle('hidden', !(game && state === 'aim' && bigForce(getEff())));
   let s = '';
   if (state === 'place') s = `<b>Elde top</b> — beyazı yerleştirmek için masaya tıkla${game.kitchen ? ' (kırış çizgisinin gerisine)' : ''}`;
-  else if (state === 'aim') s = `Sürükle: nişan · <kbd>←</kbd><kbd>→</kbd> ince · Güç çubuğunu aşağı çek ve bırak · <kbd>V</kbd> görünüm`;
+  else if (state === 'aim') s = `Sürükle: nişan · <kbd>←</kbd><kbd>→</kbd> ince · <kbd>↑</kbd><kbd>↓</kbd> güç · <kbd>Boşluk</kbd> vur · <kbd>V</kbd> görünüm`;
   else if (state === 'roll') s = `<kbd>F</kbd> basılı tut: hızlandır · sağ tık sürükle: kamerayı döndür`;
   h.innerHTML = s; h.classList.toggle('hidden', !s);
 }
@@ -468,6 +468,33 @@ function backClearance(c, phi) {
   if (Math.abs(by) > 1e-6) t = Math.min(t, ((by > 0 ? P.HW : -P.HW) - c.y) / by);
   return Math.max(0, t);
 }
+// İzleme kamerası: masanın dört dış köşesi (ve kenar ortaları) arayüz panellerine
+// girmeden ekrana sığana kadar uzaklaş (yarıya bölme ile en yakın mesafe)
+const _fitCam = new THREE.PerspectiveCamera();
+const _fitPts = [];
+for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) if (sx || sz) _fitPts.push(new THREE.Vector3(sx * S.OX, 0.05, sz * S.OZ));
+let _fitCache = { key: '', d: 3 };
+function fitWatchDistance(yaw, pitch) {
+  const key = yaw.toFixed(3) + '|' + camera.aspect.toFixed(3);
+  if (key === _fitCache.key) return _fitCache.d;
+  _fitCam.fov = camera.fov; _fitCam.aspect = camera.aspect; _fitCam.near = 0.05; _fitCam.far = 50; _fitCam.updateProjectionMatrix();
+  const dir = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  // ekran payı: sol üst oyuncu panelleri, sağ güç çubuğu, alttaki ipucu
+  const W = window.innerWidth || 1, H = window.innerHeight || 1;
+  const xMin = -1 + 2 * 250 / W, xMax = 1 - 2 * 100 / W, yMin = -1 + 2 * 60 / H, yMax = 1 - 2 * 20 / H;
+  const fits = d => {
+    _fitCam.position.copy(dir).multiplyScalar(-d * Math.cos(pitch)); _fitCam.position.y = d * Math.sin(pitch);
+    _fitCam.lookAt(0, 0, 0); _fitCam.updateMatrixWorld();
+    const v = new THREE.Vector3();
+    for (const p of _fitPts) { v.copy(p).project(_fitCam); if (v.x < xMin || v.x > xMax || v.y < yMin || v.y > yMax) return false; }
+    return true;
+  };
+  let lo = 1.2, hi = 12;
+  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+  _fitCache = { key, d: hi * 1.02 };
+  return _fitCache.d;
+}
+
 function cameraTargets(dt) {
   const tgtPos = new THREE.Vector3(), tgtLook = new THREE.Vector3();
   let up = UP_Y;
@@ -479,8 +506,9 @@ function cameraTargets(dt) {
     tgtPos.set(0, h, 0); tgtLook.set(0, 0, 0); up = UP_TOP;
   } else if (state === 'roll' || state === 'over' || (state === 'stroke' && stroke && stroke.t > stroke.dur)) {
     if (state === 'over') cam.watchYaw += dt * 0.12;
-    const yaw = cam.watchYaw, d = 2.6, pitch = 52 * D2R;
+    const yaw = cam.watchYaw, pitch = 55 * D2R;
     const dir = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const d = fitWatchDistance(yaw, pitch);
     tgtLook.set(0, 0, 0);
     tgtPos.copy(dir).multiplyScalar(-d * Math.cos(pitch)); tgtPos.y = d * Math.sin(pitch);
   } else {
@@ -558,18 +586,27 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = clamp(cam
 
 // güç çubuğu
 let pdrag = null;
+// Güç çubuğu aşağıdan yukarı dolar; dolum imlecin yüksekliğini izler, bırakınca vurur.
+const powerAt = e => { const r = $('ptrack').getBoundingClientRect(); return clamp((r.bottom - e.clientY) / r.height, 0, 1); };
 $('ptrack').addEventListener('pointerdown', e => {
   initAudio();
   if (state !== 'aim') return;
   $('ptrack').setPointerCapture(e.pointerId);
-  pdrag = { y: e.clientY, h: $('ptrack').clientHeight };
-  shotUI.power = 0; updateShotInfo();
+  pdrag = { y: e.clientY, moved: false };
+  shotUI.power = powerAt(e); updateShotInfo();
 });
 $('ptrack').addEventListener('pointermove', e => {
   if (!pdrag || state !== 'aim') return;
-  shotUI.power = clamp((e.clientY - pdrag.y) / (pdrag.h * 0.92), 0, 1); updateShotInfo();
+  if (Math.abs(e.clientY - pdrag.y) > 3) pdrag.moved = true;
+  shotUI.power = powerAt(e); updateShotInfo();
 });
-$('ptrack').addEventListener('pointerup', () => { if (!pdrag) return; pdrag = null; if (shotUI.power >= 0.01) takeShot(); });
+$('ptrack').addEventListener('pointerup', () => {
+  if (!pdrag) return;
+  const moved = pdrag.moved; pdrag = null;
+  // yalnız sürükleyerek ayarlanınca vur (tek tıklama kazara atış yapmasın)
+  if (moved && shotUI.power >= 0.01) takeShot();
+});
+$('ptrack').addEventListener('pointercancel', () => { pdrag = null; });
 
 // spin
 const spinEl = $('spin');

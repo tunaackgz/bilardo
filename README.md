@@ -12,7 +12,7 @@ Tarayıcıda çalışan, gerçekçi fizik simülasyonlu 3B 8-top bilardo oyunu. 
 |---|---|
 | Sol tık + sürükle | Nişan (yatay), kamera eğimi (dikey); Shift ile hassas |
 | ← → | İnce nişan (Shift ile çok ince) |
-| Güç çubuğu | Aşağı çek, bırakınca vurur · ya da ↑ ↓ ile ayarla, Boşluk ile vur |
+| Güç çubuğu | Basılı tutup yukarı doğru doldur (aşağıdan yukarı dolar), bırakınca vurur · ya da ↑ ↓ ile ayarla, Boşluk ile vur |
 | W A S D / spin topu | Vuruş noktası (üst/alt/yan spin), R ortalar |
 | Q E / dikey kaydırıcı | Isteka yüksekliği (masse, swerve) |
 | Fare tekerleği | Yakınlaş / uzaklaş |
